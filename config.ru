@@ -1,40 +1,25 @@
-require 'json'
+require 'rack/session'
+
+use Rack::Session::Cookie,
+    key: 'my.session',
+    secret: ENV.fetch('SESSION_SECRET') { '1234567890' * 8 },
+    expire_after: 86_400 # 24h
 
 class Application
   def call(env)
-    method = env['REQUEST_METHOD']
-    path   = env['PATH_INFO']
+    req = Rack::Request.new(env)
 
-    return method_not_allowed(method) unless method == 'GET'
+    # Ignore favicon.ico requests
+    return [204, {}, []] if req.path == '/favicon.ico'
 
-    case path
-    when '/'
-      ok('<h1>Main page</h1>')
-    when '/about'
-      ok('<h1>About</h1>')
-    when '/time'
-      ok_json({ time: Time.now.strftime('%H:%M:%S') }.to_json)
-    else
-      not_found
-    end
-  end
+    session = env['rack.session']
+    session[:visits] = (session[:visits] || 0) + 1
 
-  private
+    status  = 200
+    headers = { 'content-type' => 'text/html' }
+    body    = ["Visits: #{session[:visits]}"]
 
-  def ok(body)
-    [200, { 'content-type' => 'text/html' }, [body]]
-  end
-
-  def ok_json(body)
-    [200, { 'content-type' => 'application/json' }, [body]]
-  end
-
-  def not_found
-    [404, { 'content-type' => 'text/plain' }, ['The page does not exist']]
-  end
-
-  def method_not_allowed(method)
-    [405, { 'content-type' => 'text/plain' }, ["Unsupported method: #{method}"]]
+    [status, headers, body]
   end
 end
 
